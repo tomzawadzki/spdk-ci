@@ -23,6 +23,8 @@ Retargetable: false
 """
 import errno
 import logging as log
+import socket
+import time
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -365,6 +367,53 @@ def qemu_ftl_nvme_args(nvme_img_root):
     return drives, nvme, drive_size
 
 
+def monitor_cmd(sock, cmd):
+    """Returns the output of a qemu human monitor command"""
+
+    if cmd:
+        sock.sendall(f"{cmd}\n".encode())
+
+    out = b""
+    try:
+        while not out.endswith(b"(qemu) "):
+            chunk = sock.recv(65536)
+            if not chunk:
+                out += b"<monitor closed>"
+                break
+            out += chunk
+    except socket.timeout:
+        out += b"<timed out>"
+
+    return out.decode(errors="replace")
+
+
+def log_stalled_guest(guest):
+    """Logs where the vCPUs of a guest that did not come up are, see spdk/spdk#3790"""
+
+    # The guest prints the sysrq output on its serial console, which the job uploads.
+    # Two dumps a few seconds apart tell halted vCPUs from spinning ones.
+    cmds = [
+        "info status",
+        "info cpus",
+        "info registers -a",
+        "info pic",
+        "sendkey alt-sysrq-w",
+        "sendkey alt-sysrq-l",
+    ]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(10)
+            sock.connect(str(guest.monitor))
+            monitor_cmd(sock, None)
+            for cmd in cmds:
+                log.error(f"monitor({cmd}):\n{monitor_cmd(sock, cmd)}")
+            time.sleep(5)
+            for cmd in ["info cpus", "info registers -a"]:
+                log.error(f"monitor({cmd}):\n{monitor_cmd(sock, cmd)}")
+    except OSError as exc:
+        log.error(f"monitor({guest.monitor}): {exc}")
+
+
 def main(args, cijoe):
     """Start a qemu guest"""
 
@@ -405,6 +454,7 @@ def main(args, cijoe):
     started = guest.is_up()
     if not started:
         log.error("guest.is_up() : False")
+        log_stalled_guest(guest)
         return errno.EAGAIN
 
     return 0

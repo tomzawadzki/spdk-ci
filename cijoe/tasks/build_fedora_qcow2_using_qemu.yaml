@@ -88,6 +88,10 @@ steps:
     /tmp/spdk/test/common/config/autotest_setup.sh --install-deps --upgrade --dir-git="/tmp/git_repos" --test-conf="lcov,flamegraph,fio,nvmecli,bpftrace,qemu,doxygen"
     rm -r /tmp/git_repos
 
+# Lets the job send sysrq keys to a guest that stops booting, see spdk/spdk#3790.
+- name: guest_sysrq
+  run: echo kernel.sysrq = 24 > /etc/sysctl.d/90-sysrq.conf
+
 - name: guest_shutdown
   run: |
     sync
