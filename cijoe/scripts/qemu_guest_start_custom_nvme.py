@@ -387,6 +387,41 @@ def monitor_cmd(sock, cmd):
     return out.decode(errors="replace")
 
 
+def offline_netdev_args(guest):
+    """
+    Returns the network arguments of a guest without access to the outside network,
+    or None when the config has no valid tcp_forward
+
+    The tests must not depend on online services, so the guest gets restrict=on.
+    QEMU then drops its packets to the host and the outside, except for the
+    forwarded port that CIJoe uses for SSH. The image builds use the same config
+    and keep the network, as they start the guest without this script.
+    """
+
+    system_args = guest.guest_config.get("system_args", {})
+    tcp_forward = system_args.get("tcp_forward") or {}
+    host_port = tcp_forward.get("host")
+    guest_port = tcp_forward.get("guest")
+    if None in [host_port, guest_port]:
+        log.error(f"Invalid qemu.guests.GUEST.system_args.tcp_forward({tcp_forward})")
+        return None
+
+    # Guest.start() adds an unrestricted netdev for tcp_forward, so leave it out.
+    guest.guest_config = {
+        **guest.guest_config,
+        "system_args": {k: v for k, v in system_args.items() if k != "tcp_forward"},
+    }
+
+    host_addr = tcp_forward.get("host_address", "127.0.0.1")
+
+    return [
+        "-netdev",
+        f"user,id=n1,ipv6=off,restrict=on,hostfwd=tcp:{host_addr}:{host_port}-:{guest_port}",
+        "-device",
+        "virtio-net-pci,netdev=n1",
+    ]
+
+
 def log_stalled_guest(guest):
     """Logs where the vCPUs of a guest that did not come up are, see spdk/spdk#3790"""
 
@@ -434,6 +469,10 @@ def main(args, cijoe):
         "ftl": qemu_ftl_nvme_args
     }
 
+    netdev_args = offline_netdev_args(guest)
+    if netdev_args is None:
+        return errno.EINVAL
+
     nvme_img_root = Path(args.nvme_img_root or guest.guest_path)
 
     nvme_setup = nvme_setups[nvme_setup]
@@ -446,7 +485,9 @@ def main(args, cijoe):
             guest.image_create(drive["file"], drive["format"], drive_size)
         err, _ = cijoe.run_local(f"[ -f {drive['file']} ]")
 
-    err = guest.start(extra_args=nvme_args)
+    # The NIC goes first, as with tcp_forward, so it keeps its PCI slot and interface
+    # name in the guest.
+    err = guest.start(extra_args=netdev_args + nvme_args)
     if err:
         log.error(f"guest.start() : err({err})")
         return err
