@@ -56,6 +56,16 @@ on:
         required: false
         type: string
         default: ''
+      spdk_repository:
+        description: 'GitHub repository to test, <owner of this repository>/spdk by default'
+        required: false
+        type: string
+        default: ''
+      spdk_ref:
+        description: 'Branch, tag or SHA of spdk_repository to test, gerrit_ref takes precedence'
+        required: false
+        type: string
+        default: 'master'
       force_pkgdep:
         description: 'Force pkgdep test phase to run'
         required: true
@@ -109,6 +119,8 @@ jobs:
       with:
         gerrit_ref: ${{ env.gerrit_ref }}
         spdk_path: ${{ env.spdk_path }}
+        spdk_repository: ${{ inputs.spdk_repository }}
+        spdk_ref: ${{ inputs.spdk_ref || 'master' }}
 
     - name: Create repository tarball
       run: tar -C ${{ env.spdk_path }} -czf spdk.tar.gz .

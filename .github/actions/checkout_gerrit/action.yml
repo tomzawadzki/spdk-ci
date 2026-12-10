@@ -11,8 +11,12 @@ inputs:
     description: 'Path where SPDK will be cloned'
     required: false
     default: '$GITHUB_WORKSPACE/spdk'
-  spdk_branch:
-    description: 'Branch to clone'
+  spdk_repository:
+    description: 'GitHub repository to clone SPDK from, <owner of this repository>/spdk by default'
+    required: false
+    default: ''
+  spdk_ref:
+    description: 'Branch, tag or SHA to check out'
     required: false
     default: 'master'
 
@@ -22,8 +26,8 @@ runs:
   - name: Checkout the spdk repo from GitHub
     uses: actions/checkout@v7.0.1
     with:
-      repository: spdk/spdk
-      ref: ${{ inputs.spdk_branch }}
+      repository: ${{ inputs.spdk_repository || format('{0}/spdk', github.repository_owner) }}
+      ref: ${{ inputs.spdk_ref }}
       submodules: recursive
       fetch-tags: true
       path: ${{ inputs.spdk_path }}
