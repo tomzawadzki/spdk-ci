@@ -88,6 +88,11 @@ steps:
     /tmp/spdk/test/common/config/autotest_setup.sh --install-deps --upgrade --dir-git="/tmp/git_repos" --test-conf="lcov,flamegraph,fio,nvmecli,bpftrace,qemu,doxygen"
     rm -r /tmp/git_repos
 
+- name: guest_update_done
+  run: |
+    systemctl restart ldconfig.service systemd-hwdb-update.service systemd-journal-catalog-update.service systemd-sysusers.service systemd-update-done.service
+    systemd-analyze condition 'ConditionNeedsUpdate=!/etc' 'ConditionNeedsUpdate=!/var'
+
 - name: guest_shutdown
   run: |
     sync
