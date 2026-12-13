@@ -365,6 +365,35 @@ def qemu_ftl_nvme_args(nvme_img_root):
     return drives, nvme, drive_size
 
 
+def offline_netdev_args(guest):
+    """Return restricted QEMU network arguments or None for invalid port forwarding."""
+
+    system_args = guest.guest_config.get("system_args", {})
+    tcp_forward = system_args.get("tcp_forward") or {}
+    host_port = tcp_forward.get("host")
+    guest_port = tcp_forward.get("guest")
+    if None in [host_port, guest_port]:
+        log.error(f"Invalid qemu.guests.GUEST.system_args.tcp_forward({tcp_forward})")
+        return None
+
+    # Guest.start() adds an unrestricted netdev for tcp_forward, so leave it out.
+    guest.guest_config = {
+        **guest.guest_config,
+        "system_args": {k: v for k, v in system_args.items() if k != "tcp_forward"},
+    }
+
+    host_addr = tcp_forward.get("host_address", "127.0.0.1")
+
+    # Use a different subnet so the FreeBSD image's stale 10.0.2.3 resolver fails immediately.
+    return [
+        "-netdev",
+        f"user,id=n1,ipv6=off,restrict=on,net=10.0.3.0/24,"
+        f"hostfwd=tcp:{host_addr}:{host_port}-:{guest_port}",
+        "-device",
+        "virtio-net-pci,netdev=n1",
+    ]
+
+
 def main(args, cijoe):
     """Start a qemu guest"""
 
@@ -385,6 +414,10 @@ def main(args, cijoe):
         "ftl": qemu_ftl_nvme_args
     }
 
+    netdev_args = offline_netdev_args(guest)
+    if netdev_args is None:
+        return errno.EINVAL
+
     nvme_img_root = Path(args.nvme_img_root or guest.guest_path)
 
     nvme_setup = nvme_setups[nvme_setup]
@@ -397,7 +430,7 @@ def main(args, cijoe):
             guest.image_create(drive["file"], drive["format"], drive_size)
         err, _ = cijoe.run_local(f"[ -f {drive['file']} ]")
 
-    err = guest.start(extra_args=nvme_args)
+    err = guest.start(extra_args=netdev_args + nvme_args)
     if err:
         log.error(f"guest.start() : err({err})")
         return err
