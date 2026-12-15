@@ -87,6 +87,12 @@ steps:
     CC=gcc14 SYSDIR="{{ local.env.HOME }}/git/freebsd/sys" /tmp/spdk/test/common/config/autotest_setup.sh --install-deps --upgrade --dir-git="/tmp/git_repos" --test-conf="lcov,flamegraph,fio,nvmecli,bpftrace,qemu,contigmem"
     rm -r /tmp/git_repos
 
+- name: guest_offline_setup
+  run: |
+    sed -i '' 's/^#UseDNS yes/UseDNS no/' /etc/ssh/sshd_config
+    sshd -T | grep -qx 'usedns no'
+    sysrc defaultroute_delay=0
+
 - name: guest_shutdown
   run: |
     sync
