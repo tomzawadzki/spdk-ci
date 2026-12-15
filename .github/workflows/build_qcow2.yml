@@ -33,6 +33,16 @@ on:
         description: 'Reference to specific Gerrit patch set'
         required: false
         default: ''
+      spdk_repository:
+        description: 'GitHub repository to clone SPDK from'
+        required: false
+        type: string
+        default: 'spdk/spdk'
+      spdk_ref:
+        description: 'Branch, tag or SHA of spdk_repository to build the image with, gerrit_ref takes precedence'
+        required: false
+        type: string
+        default: 'master'
       distro:
         description: 'Distribution name_ver to build qcow2 image for'
         required: false
@@ -101,6 +111,8 @@ jobs:
       uses: ./.github/actions/checkout_gerrit
       with:
         gerrit_ref: ${{ github.event.inputs.gerrit_ref }}
+        spdk_repository: ${{ github.event.inputs.spdk_repository || 'spdk/spdk' }}
+        spdk_ref: ${{ github.event.inputs.spdk_ref || 'master' }}
         spdk_path: spdk
 
     - name: Create a tarball, of the repository, to preserve file permissions
